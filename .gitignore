@@ -42,3 +42,8 @@ out/
 !.env.example
 application-local.properties
 application-local.yml
+
+### Skills or any agent requirements ###
+AGENTS.md
+/agents
+/docs

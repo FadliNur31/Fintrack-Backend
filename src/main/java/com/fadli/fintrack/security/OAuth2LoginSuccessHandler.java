@@ -1,11 +1,11 @@
 package com.fadli.fintrack.security;
 
-import com.fadli.fintrack.dto.ApiResponse;
-import com.fadli.fintrack.dto.AuthCodeIssuedResponse;
-import com.fadli.fintrack.entity.User;
-import com.fadli.fintrack.service.AuthService;
-import com.fadli.fintrack.service.GoogleTokenService;
-import com.fadli.fintrack.service.UserService;
+import com.fadli.fintrack.common.dto.ApiResponse;
+import com.fadli.fintrack.auth.dto.AuthCodeIssuedResponse;
+import com.fadli.fintrack.user.entity.User;
+import com.fadli.fintrack.auth.service.AuthService;
+import com.fadli.fintrack.auth.service.GoogleTokenService;
+import com.fadli.fintrack.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;

@@ -2,7 +2,7 @@ package com.fadli.fintrack.security;
 
 import com.fadli.fintrack.config.JwtConfig;
 import com.fadli.fintrack.config.JwtProperties;
-import com.fadli.fintrack.entity.User;
+import com.fadli.fintrack.user.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;

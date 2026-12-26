@@ -1,7 +1,7 @@
 package com.fadli.fintrack.security;
 
-import com.fadli.fintrack.dto.ApiResponse;
-import com.fadli.fintrack.exception.InvalidRedirectUriException;
+import com.fadli.fintrack.common.dto.ApiResponse;
+import com.fadli.fintrack.common.exception.InvalidRedirectUriException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

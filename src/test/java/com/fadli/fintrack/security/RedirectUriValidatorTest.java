@@ -1,7 +1,7 @@
 package com.fadli.fintrack.security;
 
 import com.fadli.fintrack.config.OAuth2CallbackProperties;
-import com.fadli.fintrack.exception.InvalidRedirectUriException;
+import com.fadli.fintrack.common.exception.InvalidRedirectUriException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

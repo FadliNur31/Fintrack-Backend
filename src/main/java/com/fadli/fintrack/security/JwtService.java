@@ -1,7 +1,7 @@
 package com.fadli.fintrack.security;
 
 import com.fadli.fintrack.config.JwtProperties;
-import com.fadli.fintrack.entity.User;
+import com.fadli.fintrack.user.entity.User;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;

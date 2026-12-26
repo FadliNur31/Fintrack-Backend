@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fintrack-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    extra_hosts:
+      # Allows connecting to host PostgreSQL via host.docker.internal if testing locally before Supabase
+      - "host.docker.internal:host-gateway"

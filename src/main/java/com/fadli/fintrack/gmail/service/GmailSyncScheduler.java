@@ -30,7 +30,7 @@ public class GmailSyncScheduler {
     private final GmailSyncService gmailSyncService;
 
     @Scheduled(
-            fixedDelayString = "${fintrack.gmail.sync.fixed-delay-ms:300000}",
+            fixedDelayString = "${fintrack.gmail.sync.fixed-delay-ms:18000000}",
             initialDelayString = "${fintrack.gmail.sync.initial-delay-ms:60000}"
     )
     public void syncAllConnectedUsers() {

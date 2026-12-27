@@ -7,6 +7,8 @@ FROM eclipse-temurin:23-jdk AS builder
 
 WORKDIR /workspace
 
+ENV GRADLE_OPTS="-Xmx768m -Dorg.gradle.workers.max=2"
+
 # Copy Gradle wrapper & build scripts first for dependency layer caching
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle ./gradle
@@ -36,4 +38,4 @@ USER fintrack
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=65.0", "-jar", "/app/app.jar"]

@@ -1,0 +1,33 @@
+meta {
+  name: Create Transaction
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/transactions
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "amount": 50000,
+    "currency": "IDR",
+    "transactionType": "EXPENSE",
+    "category": "Food",
+    "description": "Kopi siang",
+    "externalReference": "MANUAL-001",
+    "transactionDate": "2026-12-27T05:30:00Z"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201 && res.getBody() && res.getBody().data && res.getBody().data.id) {
+    bru.setEnvVar("transactionId", String(res.getBody().data.id));
+  }
+}

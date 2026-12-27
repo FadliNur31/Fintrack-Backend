@@ -1,0 +1,15 @@
+meta {
+  name: Sync Gmail Emails
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/gmail/sync
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}

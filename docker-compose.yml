@@ -5,10 +5,16 @@ services:
       dockerfile: Dockerfile
     container_name: fintrack-backend
     restart: unless-stopped
+    mem_limit: 768m
     env_file:
       - .env
     ports:
-      - "${APP_PORT:-8080}:8080"
+      - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     extra_hosts:
       # Allows connecting to host PostgreSQL via host.docker.internal if testing locally before Supabase
       - "host.docker.internal:host-gateway"

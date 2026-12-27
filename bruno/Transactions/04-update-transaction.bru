@@ -1,0 +1,23 @@
+meta {
+  name: Update Transaction
+  type: http
+  seq: 4
+}
+
+patch {
+  url: {{baseUrl}}/api/transactions/{{transactionId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}
+
+body:json {
+  {
+    "amount": 55000,
+    "category": "Coffee",
+    "description": "Kopi + roti"
+  }
+}

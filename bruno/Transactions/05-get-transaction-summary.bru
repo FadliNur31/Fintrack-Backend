@@ -1,0 +1,21 @@
+meta {
+  name: Get Transaction Summary
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/transactions/summary
+  body: none
+  auth: bearer
+}
+
+params:query {
+  ~from: 2026-01-01T00:00:00Z
+  ~to: 2026-12-31T23:59:59Z
+  ~currency: IDR
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}

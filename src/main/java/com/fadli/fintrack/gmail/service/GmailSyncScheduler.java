@@ -4,7 +4,6 @@ import com.fadli.fintrack.auth.service.GoogleTokenService;
 import com.fadli.fintrack.common.exception.ExternalServiceException;
 import com.fadli.fintrack.common.exception.GoogleAccountNotConnectedException;
 import com.fadli.fintrack.gmail.dto.GmailSyncResponse;
-import com.fadli.fintrack.user.entity.User;
 import com.fadli.fintrack.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +25,6 @@ import java.util.List;
 public class GmailSyncScheduler {
 
     private final UserRepository userRepository;
-    private final GoogleTokenService googleTokenService;
     private final GmailSyncService gmailSyncService;
 
     @Scheduled(
@@ -34,21 +32,17 @@ public class GmailSyncScheduler {
             initialDelayString = "${fintrack.gmail.sync.initial-delay-ms:60000}"
     )
     public void syncAllConnectedUsers() {
-        List<User> users = userRepository.findAll();
-        if (users.isEmpty()) {
+        List<Long> connectedUserIds = userRepository.findConnectedUserIds(GoogleTokenService.GOOGLE_REGISTRATION_ID);
+        if (connectedUserIds.isEmpty()) {
             return;
         }
 
         int syncedUsers = 0;
         int totalImported = 0;
 
-        for (User user : users) {
-            Long userId = user.getId();
-            if (!googleTokenService.isGoogleConnected(userId)) {
-                continue;
-            }
+        for (Long userId : connectedUserIds) {
             try {
-                GmailSyncResponse response = gmailSyncService.syncUserEmails(userId);
+                GmailSyncResponse response = gmailSyncService.syncVerifiedUserEmails(userId);
                 syncedUsers++;
                 totalImported += response.imported();
             } catch (GoogleAccountNotConnectedException ex) {

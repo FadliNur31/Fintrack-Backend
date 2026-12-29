@@ -4,7 +4,6 @@ import com.fadli.fintrack.auth.service.GoogleTokenService;
 import com.fadli.fintrack.common.exception.ExternalServiceException;
 import com.fadli.fintrack.common.exception.GoogleAccountNotConnectedException;
 import com.fadli.fintrack.gmail.dto.GmailSyncResponse;
-import com.fadli.fintrack.user.entity.User;
 import com.fadli.fintrack.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,8 +13,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
 
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -25,57 +24,53 @@ class GmailSyncSchedulerTest {
     private UserRepository userRepository;
 
     @Mock
-    private GoogleTokenService googleTokenService;
-
-    @Mock
     private GmailSyncService gmailSyncService;
 
     private GmailSyncScheduler scheduler;
 
     @BeforeEach
     void setUp() {
-        scheduler = new GmailSyncScheduler(userRepository, googleTokenService, gmailSyncService);
+        scheduler = new GmailSyncScheduler(userRepository, gmailSyncService);
     }
 
     @Test
-    void syncsOnlyConnectedUsersAndSkipsUnconnectedUsers() {
-        User connected = User.builder().id(1L).email("a@example.com").build();
-        User unconnected = User.builder().id(2L).email("b@example.com").build();
-
-        when(userRepository.findAll()).thenReturn(List.of(connected, unconnected));
-        when(googleTokenService.isGoogleConnected(1L)).thenReturn(true);
-        when(googleTokenService.isGoogleConnected(2L)).thenReturn(false);
-        when(gmailSyncService.syncUserEmails(1L))
+    void syncsOnlyConnectedUsersReturnedBySingleQuery() {
+        when(userRepository.findConnectedUserIds(GoogleTokenService.GOOGLE_REGISTRATION_ID))
+                .thenReturn(List.of(1L));
+        when(gmailSyncService.syncVerifiedUserEmails(1L))
                 .thenReturn(new GmailSyncResponse(2, 1, 1, 0, 0, List.of()));
 
         scheduler.syncAllConnectedUsers();
 
-        verify(gmailSyncService).syncUserEmails(1L);
-        verify(gmailSyncService, never()).syncUserEmails(2L);
+        verify(gmailSyncService).syncVerifiedUserEmails(1L);
+    }
+
+    @Test
+    void doesNothingWhenNoUsersAreConnected() {
+        when(userRepository.findConnectedUserIds(GoogleTokenService.GOOGLE_REGISTRATION_ID))
+                .thenReturn(List.of());
+
+        scheduler.syncAllConnectedUsers();
+
+        verifyNoInteractions(gmailSyncService);
     }
 
     @Test
     void isolatesFailuresPerUserSoOtherUsersStillSync() {
-        User revokedUser = User.builder().id(1L).email("revoked@example.com").build();
-        User failingApiUser = User.builder().id(2L).email("apierr@example.com").build();
-        User healthyUser = User.builder().id(3L).email("ok@example.com").build();
+        when(userRepository.findConnectedUserIds(GoogleTokenService.GOOGLE_REGISTRATION_ID))
+                .thenReturn(List.of(1L, 2L, 3L));
 
-        when(userRepository.findAll()).thenReturn(List.of(revokedUser, failingApiUser, healthyUser));
-        when(googleTokenService.isGoogleConnected(1L)).thenReturn(true);
-        when(googleTokenService.isGoogleConnected(2L)).thenReturn(true);
-        when(googleTokenService.isGoogleConnected(3L)).thenReturn(true);
-
-        when(gmailSyncService.syncUserEmails(1L))
+        when(gmailSyncService.syncVerifiedUserEmails(1L))
                 .thenThrow(new GoogleAccountNotConnectedException("Revoked"));
-        when(gmailSyncService.syncUserEmails(2L))
+        when(gmailSyncService.syncVerifiedUserEmails(2L))
                 .thenThrow(new ExternalServiceException("Gmail 503"));
-        when(gmailSyncService.syncUserEmails(3L))
+        when(gmailSyncService.syncVerifiedUserEmails(3L))
                 .thenReturn(new GmailSyncResponse(1, 1, 0, 0, 0, List.of()));
 
         scheduler.syncAllConnectedUsers();
 
-        verify(gmailSyncService).syncUserEmails(1L);
-        verify(gmailSyncService).syncUserEmails(2L);
-        verify(gmailSyncService).syncUserEmails(3L);
+        verify(gmailSyncService).syncVerifiedUserEmails(1L);
+        verify(gmailSyncService).syncVerifiedUserEmails(2L);
+        verify(gmailSyncService).syncVerifiedUserEmails(3L);
     }
 }

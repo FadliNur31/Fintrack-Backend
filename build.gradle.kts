@@ -20,7 +20,6 @@ repositories {
 
 dependencies {
     implementation("me.paulschwarz:spring-dotenv:4.0.0")
-    implementation("org.eclipse.angus:angus-mail:2.0.4")
     implementation("org.jsoup:jsoup:1.23.2")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

@@ -433,7 +433,7 @@ class TransactionEmailParserTest {
             "'0.75', 0.75"
     })
     void parsesValidMonetaryFormatsExactlyAsBigDecimal(String raw, String expected) {
-        BigDecimal parsed = TransactionEmailParser.parseMonetaryAmount(raw);
+        BigDecimal parsed = MonetaryAmountExtractor.parseMonetaryAmount(raw);
         assertThat(parsed).isNotNull();
         assertThat(parsed).isEqualByComparingTo(expected);
     }
@@ -453,6 +453,6 @@ class TransactionEmailParserTest {
             "10000000000000000"
     })
     void rejectsZeroNegativeOverflowOrMalformedAmounts(String raw) {
-        assertThat(TransactionEmailParser.parseMonetaryAmount(raw)).isNull();
+        assertThat(MonetaryAmountExtractor.parseMonetaryAmount(raw)).isNull();
     }
 }

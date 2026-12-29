@@ -13,8 +13,6 @@ import java.util.Set;
 @Repository
 public interface EmailSyncLogRepository extends JpaRepository<EmailSyncLog, Long> {
 
-    boolean existsByUserIdAndGmailMessageId(Long userId, String gmailMessageId);
-
     @Query("SELECT e.gmailMessageId FROM EmailSyncLog e WHERE e.user.id = :userId AND e.gmailMessageId IN :messageIds")
     Set<String> findExistingMessageIds(
             @Param("userId") Long userId,

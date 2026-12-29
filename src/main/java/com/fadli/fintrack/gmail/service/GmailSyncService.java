@@ -61,7 +61,10 @@ public class GmailSyncService {
         if (!userRepository.existsById(userId)) {
             throw new ResourceNotFoundException("User not found");
         }
+        return syncVerifiedUserEmails(userId);
+    }
 
+    GmailSyncResponse syncVerifiedUserEmails(Long userId) {
         List<String> candidateIds = gmailService.listRecentMessageIdsForUser(userId);
         if (candidateIds.isEmpty()) {
             return new GmailSyncResponse(0, 0, 0, 0, 0, List.of());

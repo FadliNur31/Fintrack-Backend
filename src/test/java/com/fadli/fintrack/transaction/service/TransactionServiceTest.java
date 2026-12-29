@@ -9,6 +9,7 @@ import com.fadli.fintrack.transaction.dto.UpdateTransactionRequest;
 import com.fadli.fintrack.transaction.entity.Transaction;
 import com.fadli.fintrack.transaction.entity.TransactionType;
 import com.fadli.fintrack.transaction.repository.TransactionRepository;
+import com.fadli.fintrack.transaction.repository.TransactionSummaryRow;
 import com.fadli.fintrack.user.entity.User;
 import com.fadli.fintrack.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -119,19 +119,18 @@ class TransactionServiceTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void getSummarySeparatesCurrenciesAndCalculatesExactBigDecimalBalances() {
+    void getSummarySeparatesCurrenciesMergesUncategorizedAndCalculatesExactBigDecimalBalances() {
         Long userId = 1L;
         Instant from = Instant.parse("2026-12-01T00:00:00Z");
         Instant to = Instant.parse("2026-12-31T23:59:59Z");
 
-        when(transactionRepository.findAll(any(Specification.class))).thenReturn(List.of(
-                Transaction.builder().currency("IDR").transactionType(TransactionType.INCOME).category("SALARY").amount(new BigDecimal("7500000.00")).build(),
-                Transaction.builder().currency("IDR").transactionType(TransactionType.EXPENSE).category("SAVINGS").amount(new BigDecimal("1000000.00")).build(),
-                Transaction.builder().currency("IDR").transactionType(TransactionType.EXPENSE).category("FOOD").amount(new BigDecimal("150000.25")).build(),
-                Transaction.builder().currency("IDR").transactionType(TransactionType.EXPENSE).category("FOOD").amount(new BigDecimal("100000.25")).build(),
-                Transaction.builder().currency("USD").transactionType(TransactionType.INCOME).category("REFUND").amount(new BigDecimal("49.95")).build(),
-                Transaction.builder().currency("USD").transactionType(TransactionType.EXPENSE).category(null).amount(new BigDecimal("12.40")).build()
+        when(transactionRepository.aggregateSummary(userId, from, to, null)).thenReturn(List.of(
+                new TransactionSummaryRow("IDR", "SALARY", TransactionType.INCOME, new BigDecimal("7500000.00"), 1L),
+                new TransactionSummaryRow("IDR", "SAVINGS", TransactionType.EXPENSE, new BigDecimal("1000000.00"), 1L),
+                new TransactionSummaryRow("IDR", "FOOD", TransactionType.EXPENSE, new BigDecimal("250000.50"), 2L),
+                new TransactionSummaryRow("USD", "REFUND", TransactionType.INCOME, new BigDecimal("49.95"), 1L),
+                new TransactionSummaryRow("USD", null, TransactionType.EXPENSE, new BigDecimal("10.00"), 1L),
+                new TransactionSummaryRow("USD", "   ", TransactionType.EXPENSE, new BigDecimal("2.40"), 1L)
         ));
 
         TransactionSummaryResponse summary = transactionService.getSummary(userId, from, to, null);
@@ -156,10 +155,12 @@ class TransactionServiceTest {
         assertThat(usd.totalIncome()).isEqualByComparingTo("49.95");
         assertThat(usd.totalExpense()).isEqualByComparingTo("12.40");
         assertThat(usd.netBalance()).isEqualByComparingTo("37.55");
-        assertThat(usd.transactionCount()).isEqualTo(2);
+        assertThat(usd.transactionCount()).isEqualTo(3);
+        assertThat(usd.categories()).hasSize(2);
         assertThat(usd.categories()).anySatisfy(cat -> {
             assertThat(cat.category()).isEqualTo("UNCATEGORIZED");
             assertThat(cat.totalAmount()).isEqualByComparingTo("12.40");
+            assertThat(cat.count()).isEqualTo(2);
         });
     }
 

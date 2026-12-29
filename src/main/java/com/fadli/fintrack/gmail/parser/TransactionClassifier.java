@@ -2,6 +2,7 @@ package com.fadli.fintrack.gmail.parser;
 
 import com.fadli.fintrack.transaction.entity.TransactionType;
 
+import java.util.List;
 import java.util.regex.Pattern;
 
 final class TransactionClassifier {
@@ -52,10 +53,22 @@ final class TransactionClassifier {
             "(?i)\\b(debet|debit|merchant|biller|rekening\\s+tujuan|penerima|recipient|beneficiary|top\\s*-?\\s*up|isi\\s+saldo|bayar|paid|tagihan)\\b"
     );
 
+    private static final Pattern NON_CATEGORY_METADATA_LINE = Pattern.compile(
+            "(?i)^\\s*(?:acquirer|pengakuisisi|sumber\\s+dana|source\\s+of\\s+fund|merchant\\s+(?:pan|location|id|city|category|code)|customer\\s+pan|terminal\\s+id)\\b"
+    );
+    private static final Pattern STANDALONE_SOURCE_FUND_LABEL = Pattern.compile(
+            "(?i)^\\s*(?:sumber\\s+dana|source\\s+of\\s+fund)\\s*[:=\\-]?\\s*$"
+    );
+    private static final Pattern TRANSACTION_FIELD_START = Pattern.compile(
+            "(?i)^\\s*(?:status|tanggal|jam|waktu|nominal|jumlah|total|penerima|nama\\s+penerima|pengirim|tujuan|merchant|payment\\s+to|jenis|tipe|transaction|no\\.?\\s*ref|rrn|reference|berita|catatan|keterangan)\\b"
+    );
+
     private static final Pattern CATEGORY_SAVINGS = Pattern.compile("(?i)\\b(tabungan|kantong\\s+nabung|deposito|reksadana|investasi|savings?)\\b");
     private static final Pattern CATEGORY_SALARY = Pattern.compile("(?i)\\b(gaji|payroll|salary)\\b");
     private static final Pattern CATEGORY_REFUND = Pattern.compile("(?i)\\b(refund|pengembalian\\s+dana|cashback)\\b");
-    private static final Pattern CATEGORY_BILL = Pattern.compile("(?i)\\b(pln|listrik|pdam|bpjs|indihome|telkom|pulsa|paket\\s+data|tagihan|pajak|bill\\s+payment|electricity|internet)\\b");
+    private static final Pattern CATEGORY_BILL = Pattern.compile(
+            "(?i)\\b(pln|listrik|pdam|bpjs|indihome|biznet|myrepublic|first\\s+media|telkom|telkomsel|indosat|xl\\s+axiata|smartfren|pulsa|paket\\s+data|paket\\s+internet|tagihan\\s+(?:listrik|air|internet|telepon|tv|pasca\\s*bayar|pascabayar|pln|pdam|bpjs|pbb)|pbb|pajak\\s+(?:bumi|kendaraan|daerah|penghasilan)|bill\\s+payment|electricity|internet\\s+(?:bill|package|subscription))\\b"
+    );
     private static final Pattern CATEGORY_TOPUP = Pattern.compile("(?i)\\b(top\\s*-?\\s*up|isi\\s+saldo|gopay|ovo|shopeepay|linkaja|flazz|e-?money|e-?wallet|saldo\\s+dana|dompet\\s+dana)\\b");
     private static final Pattern CATEGORY_QRIS = Pattern.compile("(?i)\\bqris\\b");
     private static final Pattern CATEGORY_TRANSFER = Pattern.compile("(?i)\\b(transfer|bi-?fast|rtgs|virtual\\s+account)\\b");
@@ -111,32 +124,62 @@ final class TransactionClassifier {
         );
     }
 
-    static String inferCategory(String combinedText, TransactionType type) {
-        if (CATEGORY_SAVINGS.matcher(combinedText).find()) {
+    static String inferCategory(String subject, List<String> contentLines, TransactionType type) {
+        String categoryText = buildCategoryText(subject, contentLines);
+        if (CATEGORY_SAVINGS.matcher(categoryText).find()) {
             return "SAVINGS";
         }
-        if (type == TransactionType.INCOME && CATEGORY_SALARY.matcher(combinedText).find()) {
+        if (type == TransactionType.INCOME && CATEGORY_SALARY.matcher(categoryText).find()) {
             return "SALARY";
         }
-        if (type == TransactionType.INCOME && CATEGORY_REFUND.matcher(combinedText).find()) {
+        if (type == TransactionType.INCOME && CATEGORY_REFUND.matcher(categoryText).find()) {
             return "REFUND";
         }
-        if (CATEGORY_BILL.matcher(combinedText).find()) {
+        if (CATEGORY_BILL.matcher(categoryText).find()) {
             return "BILL_PAYMENT";
         }
-        if (CATEGORY_TOPUP.matcher(combinedText).find()) {
+        if (CATEGORY_TOPUP.matcher(categoryText).find()) {
             return "TOP_UP";
         }
-        if (CATEGORY_QRIS.matcher(combinedText).find()) {
+        if (CATEGORY_QRIS.matcher(categoryText).find()) {
             return "QRIS";
         }
-        if (CATEGORY_TRANSFER.matcher(combinedText).find()) {
+        if (CATEGORY_TRANSFER.matcher(categoryText).find()) {
             return "TRANSFER";
         }
-        if (CATEGORY_PAYMENT.matcher(combinedText).find()) {
+        if (CATEGORY_PAYMENT.matcher(categoryText).find()) {
             return "PAYMENT";
         }
         return null;
+    }
+
+    private static String buildCategoryText(String subject, List<String> contentLines) {
+        StringBuilder sb = new StringBuilder();
+        if (subject != null && !subject.isBlank()) {
+            sb.append(subject).append('\n');
+        }
+        if (contentLines != null) {
+            int skipSourceFundLines = 0;
+            for (String line : contentLines) {
+                if (skipSourceFundLines > 0) {
+                    if (TRANSACTION_FIELD_START.matcher(line).find()) {
+                        skipSourceFundLines = 0;
+                    } else {
+                        skipSourceFundLines--;
+                        continue;
+                    }
+                }
+                if (STANDALONE_SOURCE_FUND_LABEL.matcher(line).matches()) {
+                    skipSourceFundLines = 2;
+                    continue;
+                }
+                if (NON_CATEGORY_METADATA_LINE.matcher(line).find()) {
+                    continue;
+                }
+                sb.append(line).append('\n');
+            }
+        }
+        return sb.toString();
     }
 
     private static TransactionType resolveDirection(boolean income, boolean expense, boolean isRefund) {

@@ -46,6 +46,9 @@ final class EmailDateExtractor {
             "\\b" + MONTH_NAMES + "\\s+(\\d{1,2}),?\\s+(\\d{4})" + TIME_AND_ZONE + "(?![0-9])",
             Pattern.CASE_INSENSITIVE
     );
+    private static final Pattern TIME_LABEL_LINE = Pattern.compile(
+            "(?i)^\\s*(?:jam|waktu(?:\\s+transaksi)?|time)\\s*(?:[:=\\-]\\s*|\\s+)(\\d{1,2})[:.](\\d{2})(?:[:.](\\d{2}))?\\s*(WIB|WITA|WIT|UTC|GMT|Z|[+-]\\d{2}:?\\d{2})?\\b"
+    );
 
     private static final Map<String, Integer> MONTH_LOOKUP = Map.ofEntries(
             Map.entry("jan", 1), Map.entry("januari", 1), Map.entry("january", 1),
@@ -66,17 +69,19 @@ final class EmailDateExtractor {
     }
 
     static Instant extract(List<String> contentLines, Instant fallbackReceivedAt, ZoneId defaultZoneId) {
-        for (String line : contentLines) {
+        for (int i = 0; i < contentLines.size(); i++) {
+            String line = contentLines.get(i);
             if (!NON_TRANSACTION_DATE_LINE.matcher(line).find() && DATE_LABEL_LINE.matcher(line).find()) {
-                Instant parsed = parseDateFromLine(line, defaultZoneId);
+                Instant parsed = resolveDateMatch(contentLines, i, defaultZoneId);
                 if (parsed != null) {
                     return parsed;
                 }
             }
         }
-        for (String line : contentLines) {
+        for (int i = 0; i < contentLines.size(); i++) {
+            String line = contentLines.get(i);
             if (!NON_TRANSACTION_DATE_LINE.matcher(line).find()) {
-                Instant parsed = parseDateFromLine(line, defaultZoneId);
+                Instant parsed = resolveDateMatch(contentLines, i, defaultZoneId);
                 if (parsed != null) {
                     return parsed;
                 }
@@ -85,11 +90,68 @@ final class EmailDateExtractor {
         return fallbackReceivedAt;
     }
 
-    private static Instant parseDateFromLine(String line, ZoneId defaultZoneId) {
+    private static Instant resolveDateMatch(List<String> contentLines, int dateLineIndex, ZoneId defaultZoneId) {
+        ParsedDate parsed = parseDateFromLine(contentLines.get(dateLineIndex), defaultZoneId);
+        if (parsed == null) {
+            return null;
+        }
+        if (parsed.exactInstant() != null) {
+            return parsed.exactInstant();
+        }
+        if (parsed.hasTime()) {
+            return ZonedDateTime.of(parsed.date(), parsed.time(), parsed.zone()).toInstant();
+        }
+        ParsedTime separateTime = findSeparateTime(contentLines, dateLineIndex, defaultZoneId);
+        if (separateTime != null) {
+            return ZonedDateTime.of(parsed.date(), separateTime.time(), separateTime.zone()).toInstant();
+        }
+        return ZonedDateTime.of(parsed.date(), LocalTime.MIDNIGHT, parsed.zone()).toInstant();
+    }
+
+    private static ParsedTime findSeparateTime(List<String> contentLines, int dateLineIndex, ZoneId defaultZoneId) {
+        if (dateLineIndex + 1 < contentLines.size()) {
+            ParsedTime adjacent = parseTimeLine(contentLines.get(dateLineIndex + 1), defaultZoneId);
+            if (adjacent != null) {
+                return adjacent;
+            }
+        }
+        for (int i = 0; i < contentLines.size(); i++) {
+            if (i == dateLineIndex) {
+                continue;
+            }
+            String line = contentLines.get(i);
+            if (!NON_TRANSACTION_DATE_LINE.matcher(line).find()) {
+                ParsedTime candidate = parseTimeLine(line, defaultZoneId);
+                if (candidate != null) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static ParsedTime parseTimeLine(String line, ZoneId defaultZoneId) {
+        Matcher matcher = TIME_LABEL_LINE.matcher(line);
+        if (!matcher.find()) {
+            return null;
+        }
+        try {
+            int hour = Integer.parseInt(matcher.group(1));
+            int minute = Integer.parseInt(matcher.group(2));
+            int second = matcher.group(3) != null ? Integer.parseInt(matcher.group(3)) : 0;
+            LocalTime time = LocalTime.of(hour, minute, second);
+            ZoneId zone = resolveZone(matcher.group(4), defaultZoneId);
+            return new ParsedTime(time, zone);
+        } catch (DateTimeException ex) {
+            return null;
+        }
+    }
+
+    private static ParsedDate parseDateFromLine(String line, ZoneId defaultZoneId) {
         Matcher iso = ISO_OFFSET_DATETIME.matcher(line);
         if (iso.find()) {
             try {
-                return OffsetDateTime.parse(iso.group(1)).toInstant();
+                return ParsedDate.exact(OffsetDateTime.parse(iso.group(1)).toInstant());
             } catch (DateTimeException ignored) {
                 // Fall through to other formats
             }
@@ -97,7 +159,7 @@ final class EmailDateExtractor {
 
         Matcher ymd = YMD_DATE.matcher(line);
         if (ymd.find()) {
-            Instant parsed = buildInstant(
+            ParsedDate parsed = buildParsedDate(
                     Integer.parseInt(ymd.group(1)),
                     Integer.parseInt(ymd.group(2)),
                     Integer.parseInt(ymd.group(3)),
@@ -113,7 +175,7 @@ final class EmailDateExtractor {
         if (dmyNamed.find()) {
             Integer month = MONTH_LOOKUP.get(dmyNamed.group(2).toLowerCase(Locale.ROOT));
             if (month != null) {
-                Instant parsed = buildInstant(
+                ParsedDate parsed = buildParsedDate(
                         Integer.parseInt(dmyNamed.group(3)),
                         month,
                         Integer.parseInt(dmyNamed.group(1)),
@@ -130,7 +192,7 @@ final class EmailDateExtractor {
         if (mdyNamed.find()) {
             Integer month = MONTH_LOOKUP.get(mdyNamed.group(1).toLowerCase(Locale.ROOT));
             if (month != null) {
-                Instant parsed = buildInstant(
+                ParsedDate parsed = buildParsedDate(
                         Integer.parseInt(mdyNamed.group(3)),
                         month,
                         Integer.parseInt(mdyNamed.group(2)),
@@ -145,7 +207,7 @@ final class EmailDateExtractor {
 
         Matcher dmyNumeric = DMY_NUMERIC_DATE.matcher(line);
         if (dmyNumeric.find()) {
-            return buildInstant(
+            return buildParsedDate(
                     Integer.parseInt(dmyNumeric.group(3)),
                     Integer.parseInt(dmyNumeric.group(2)),
                     Integer.parseInt(dmyNumeric.group(1)),
@@ -157,18 +219,20 @@ final class EmailDateExtractor {
         return null;
     }
 
-    private static Instant buildInstant(int year, int month, int day, Matcher matcher, ZoneId defaultZoneId) {
+    private static ParsedDate buildParsedDate(int year, int month, int day, Matcher matcher, ZoneId defaultZoneId) {
         if (year < 2000 || year > 2100) {
             return null;
         }
         try {
             LocalDate date = LocalDate.of(year, month, day);
+            boolean hasTime = matcher.group(4) != null && matcher.group(5) != null;
             LocalTime time = LocalTime.MIDNIGHT;
-            if (matcher.group(4) != null && matcher.group(5) != null) {
+            if (hasTime) {
                 int second = matcher.group(6) != null ? Integer.parseInt(matcher.group(6)) : 0;
                 time = LocalTime.of(Integer.parseInt(matcher.group(4)), Integer.parseInt(matcher.group(5)), second);
             }
-            return ZonedDateTime.of(date, time, resolveZone(matcher.group(7), defaultZoneId)).toInstant();
+            ZoneId zone = resolveZone(matcher.group(7), defaultZoneId);
+            return new ParsedDate(null, date, time, zone, hasTime);
         } catch (DateTimeException ex) {
             return null;
         }
@@ -185,5 +249,14 @@ final class EmailDateExtractor {
             case "UTC", "GMT", "Z" -> ZoneOffset.UTC;
             default -> ZoneOffset.of(zoneToken.trim().toUpperCase(Locale.ROOT));
         };
+    }
+
+    private record ParsedDate(Instant exactInstant, LocalDate date, LocalTime time, ZoneId zone, boolean hasTime) {
+        static ParsedDate exact(Instant instant) {
+            return new ParsedDate(instant, null, null, null, true);
+        }
+    }
+
+    private record ParsedTime(LocalTime time, ZoneId zone) {
     }
 }

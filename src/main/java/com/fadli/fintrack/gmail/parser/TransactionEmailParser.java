@@ -40,7 +40,6 @@ public class TransactionEmailParser {
 
     private final ZoneId defaultZoneId;
 
-    @Autowired
     public TransactionEmailParser() {
         this(DEFAULT_TIME_ZONE);
     }
@@ -95,7 +94,7 @@ public class TransactionEmailParser {
                 amountResult.money().amount(),
                 amountResult.money().currency(),
                 transactionType,
-                TransactionClassifier.inferCategory(combinedText, transactionType),
+                TransactionClassifier.inferCategory(subject, contentLines, transactionType),
                 extractDescription(subject, contentLines),
                 extractReference(contentLines),
                 transactionDate

@@ -28,6 +28,8 @@ class UserRepositoryIntegrationTest {
 
     @Test
     void findConnectedUserIdsReturnsOnlyMatchingProviderUsersAndIgnoresNonNumericPrincipals() {
+        jdbcTemplate.update("DELETE FROM oauth2_authorized_client");
+
         User connected1 = userRepository.saveAndFlush(User.builder()
                 .googleSub("sub-conn-1")
                 .email("conn1@example.com")

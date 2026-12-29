@@ -10,6 +10,7 @@ public record ParsedTransaction(
         String currency,
         TransactionType transactionType,
         String category,
+        String bankName,
         String description,
         String externalReference,
         Instant transactionDate

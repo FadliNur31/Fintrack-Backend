@@ -57,6 +57,7 @@ class TransactionEmailParserTest {
         assertThat(tx.currency()).isEqualTo("IDR");
         assertThat(tx.transactionType()).isEqualTo(TransactionType.EXPENSE);
         assertThat(tx.category()).isEqualTo("TRANSFER");
+        assertThat(tx.bankName()).isEqualTo("BCA");
         assertThat(tx.description()).isEqualTo("BUDI SANTOSO - Makan siang");
         assertThat(tx.externalReference()).isEqualTo("20261226BCA998811");
         assertThat(tx.transactionDate()).isEqualTo(Instant.parse("2026-12-26T07:30:05Z"));
@@ -89,6 +90,7 @@ class TransactionEmailParserTest {
         assertThat(tx.currency()).isEqualTo("IDR");
         assertThat(tx.transactionType()).isEqualTo(TransactionType.EXPENSE);
         assertThat(tx.category()).isEqualTo("TRANSFER");
+        assertThat(tx.bankName()).isEqualTo("Mandiri");
         assertThat(tx.description()).isEqualTo("SITI AMINAH");
         assertThat(tx.externalReference()).isEqualTo("MDR-20261213-8821");
         assertThat(tx.transactionDate()).isEqualTo(
@@ -121,6 +123,7 @@ class TransactionEmailParserTest {
         assertThat(tx.currency()).isEqualTo("IDR");
         assertThat(tx.transactionType()).isEqualTo(TransactionType.INCOME);
         assertThat(tx.category()).isEqualTo("SALARY");
+        assertThat(tx.bankName()).isEqualTo("BNI");
         assertThat(tx.description()).isEqualTo("PT MAJU JAYA - Gaji Agustus");
         assertThat(tx.externalReference()).isEqualTo("BNI202608250042");
         assertThat(tx.transactionDate()).isEqualTo(Instant.parse("2026-08-25T01:00:00Z"));
@@ -149,6 +152,7 @@ class TransactionEmailParserTest {
         assertThat(tx.currency()).isEqualTo("IDR");
         assertThat(tx.transactionType()).isEqualTo(TransactionType.EXPENSE);
         assertThat(tx.category()).isEqualTo("QRIS");
+        assertThat(tx.bankName()).isEqualTo("SeaBank");
         assertThat(tx.description()).isEqualTo("Kopi Kenangan");
         assertThat(tx.externalReference()).isEqualTo("001122334455");
         assertThat(tx.transactionDate()).isEqualTo(Instant.parse("2026-12-26T04:20:00Z"));
@@ -174,6 +178,7 @@ class TransactionEmailParserTest {
         assertThat(result.transaction().transactionType()).isEqualTo(TransactionType.EXPENSE);
         assertThat(result.transaction().amount()).isEqualByComparingTo("325000");
         assertThat(result.transaction().category()).isEqualTo("PAYMENT");
+        assertThat(result.transaction().bankName()).isEqualTo("CIMB Niaga");
     }
 
     @Test
@@ -195,6 +200,7 @@ class TransactionEmailParserTest {
 
         assertThat(result.status()).isEqualTo(ParseStatus.PARSED);
         assertThat(result.transaction().category()).isEqualTo("SAVINGS");
+        assertThat(result.transaction().bankName()).isEqualTo("Jago");
         assertThat(result.transaction().transactionType()).isEqualTo(TransactionType.EXPENSE);
         assertThat(result.transaction().amount()).isEqualByComparingTo("1000000");
         assertThat(result.transaction().transactionDate()).isEqualTo(Instant.parse("2026-12-26T01:00:00Z"));
@@ -224,6 +230,7 @@ class TransactionEmailParserTest {
         assertThat(tx.currency()).isEqualTo("USD");
         assertThat(tx.transactionType()).isEqualTo(TransactionType.INCOME);
         assertThat(tx.category()).isEqualTo("REFUND");
+        assertThat(tx.bankName()).isNull();
         assertThat(tx.externalReference()).isEqualTo("REF-99887766");
         assertThat(tx.transactionDate()).isEqualTo(Instant.parse("2026-12-26T15:10:00Z"));
     }
@@ -244,6 +251,124 @@ class TransactionEmailParserTest {
         assertThat(result.status()).isEqualTo(ParseStatus.PARSED);
         assertThat(result.transaction().amount()).isEqualByComparingTo("25000");
         assertThat(result.transaction().transactionDate()).isEqualTo(receivedAt);
+    }
+
+    @Test
+    void parsesMyBcaQrisEmailWithPaymentToAndAcquirerWithoutBillPaymentFalsePositive() {
+        RawEmailInput email = new RawEmailInput(
+                "msg-mybca-qris",
+                "BCA <bca@bca.co.id>",
+                "Internet Transaction",
+                """
+                Hello USER,
+                You just made a transaction through myBCA.
+                Here are the details of your transaction :
+
+                Status : Successful
+                Transaction Date : 29 Dec 2026 08:12:02
+                Transaction Type : QRIS Payment
+                Payment to : Oppa RiceBowl
+                Merchant Location : Kota Jakarta , 12970, ID
+                Acquirer : GoPay
+                Merchant PAN : 9360091534044995048
+                Terminal ID : 404499504
+                Source of Fund : TAHAPAN - 8470****15
+                Customer PAN : 9360001410113395122
+                Total Payment : IDR 12,000.00
+                RRN : 341331633
+                Reference No. : 9527120261229081158186QRS1785084043
+                Please save this email as your transaction reference.
+                If you do not recognize this transaction, immediately contact Halo BCA at 1500888.
+                Best Regards,
+                PT Bank Central Asia Tbk
+                This email is generated automatically. Please do not send a response to this email.
+                For inquiries and other banking information, please contact BCA
+                haloBCA App bca.co.id/halobca Halo BCA 1500888 Whatsapp BCA Email Halo BCA
+                """,
+                Instant.parse("2026-12-29T01:12:30Z")
+        );
+
+        EmailParseResult result = parser.parse(email);
+
+        assertThat(result.status()).isEqualTo(ParseStatus.PARSED);
+        ParsedTransaction tx = result.transaction();
+        assertThat(tx.bankName()).isEqualTo("BCA");
+        assertThat(tx.amount()).isEqualByComparingTo("12000.00");
+        assertThat(tx.currency()).isEqualTo("IDR");
+        assertThat(tx.transactionType()).isEqualTo(TransactionType.EXPENSE);
+        assertThat(tx.category()).isEqualTo("QRIS");
+        assertThat(tx.description()).isEqualTo("Oppa RiceBowl");
+        assertThat(tx.externalReference()).isEqualTo("341331633");
+        assertThat(tx.transactionDate()).isEqualTo(Instant.parse("2026-12-29T01:12:02Z"));
+    }
+
+    @Test
+    void parsesLivinMandiriQrisEmailWithTwoLinePenerimaAndSplitDateTime() {
+        RawEmailInput email = new RawEmailInput(
+                "msg-livin-qris",
+                "Bank Mandiri <notifikasi@bankmandiri.co.id>",
+                "Notifikasi Transaksi QR",
+                """
+                Berikut adalah detail transaksi Anda dengan QR:
+
+                Penerima
+                IDM QRIS LIVIN
+                Jakarta Utara - ID
+
+                Tanggal 29 Des 2026
+                Jam 07:51:17 WIB
+                Nominal Transaksi Rp 48.500,00
+                No. Referensi 612294723209
+                No. Referensi QRIS CPM-636330652522
+                Merchant PAN 9360000071017497204
+                Customer PAN 9360000812149829183
+                Pengakuisisi ShopeePay
+                Terminal ID 73362456
+
+                Sumber Dana
+                Mandiri Tabungan Now
+                ****2918
+
+                Simpan email ini sebagai referensi transaksi Anda. Terima kasih telah bertransaksi di aplikasi Livin' by Mandiri.
+                mandiri call 14000
+                """,
+                Instant.parse("2026-12-29T00:52:00Z")
+        );
+
+        EmailParseResult result = parser.parse(email);
+
+        assertThat(result.status()).isEqualTo(ParseStatus.PARSED);
+        ParsedTransaction tx = result.transaction();
+        assertThat(tx.bankName()).isEqualTo("Mandiri");
+        assertThat(tx.amount()).isEqualByComparingTo("48500.00");
+        assertThat(tx.currency()).isEqualTo("IDR");
+        assertThat(tx.transactionType()).isEqualTo(TransactionType.EXPENSE);
+        assertThat(tx.category()).isEqualTo("QRIS");
+        assertThat(tx.description()).isEqualTo("IDM QRIS LIVIN");
+        assertThat(tx.externalReference()).isEqualTo("612294723209");
+        assertThat(tx.transactionDate()).isEqualTo(Instant.parse("2026-12-29T00:51:17Z"));
+    }
+
+    @Test
+    void ignoresStandalonePenerimaWhenFollowedByAnotherFieldLabel() {
+        RawEmailInput email = new RawEmailInput(
+                "msg-mandiri-empty-penerima",
+                "notifikasi@bankmandiri.co.id",
+                "Pembayaran QRIS Berhasil",
+                """
+                Penerima
+                Tanggal 29 Des 2026
+                Jam 07:51:17 WIB
+                Nominal Transaksi Rp 20.000,00
+                """,
+                null
+        );
+
+        EmailParseResult result = parser.parse(email);
+
+        assertThat(result.status()).isEqualTo(ParseStatus.PARSED);
+        assertThat(result.transaction().bankName()).isEqualTo("Mandiri");
+        assertThat(result.transaction().description()).isEqualTo("Pembayaran QRIS Berhasil");
     }
 
     @Test

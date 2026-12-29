@@ -116,6 +116,7 @@ public class GmailService {
         }
 
         return response.messages().stream()
+                .filter(Objects::nonNull)
                 .map(GmailMessageRef::id)
                 .filter(id -> id != null && !id.isBlank())
                 .distinct()
@@ -211,7 +212,9 @@ public class GmailService {
         if (rawDate == null || rawDate.isBlank()) {
             return null;
         }
-        String cleaned = rawDate.trim().replaceFirst("\\s*\\([^)]*\\)\\s*$", "");
+        String cleaned = rawDate.trim()
+                .replaceFirst("\\s*\\([^)]*\\)\\s*$", "")
+                .replaceAll("\\s+", " ");
         try {
             return ZonedDateTime.parse(cleaned, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant();
         } catch (DateTimeParseException ex) {
@@ -223,7 +226,7 @@ public class GmailService {
         if (part == null || part.mimeType() == null) {
             return "";
         }
-        String mimeType = part.mimeType().toLowerCase(Locale.ROOT);
+        String mimeType = normalizeMimeType(part.mimeType());
         if (mimeType.equals("text/plain")) {
             return decodeBody(part.body());
         }
@@ -240,7 +243,7 @@ public class GmailService {
                 if (child == null || child.mimeType() == null) {
                     continue;
                 }
-                String childMime = child.mimeType().toLowerCase(Locale.ROOT);
+                String childMime = normalizeMimeType(child.mimeType());
                 if (childMime.equals("text/plain")) {
                     String plain = extractTextFromPart(child);
                     if (!plain.isBlank()) {
@@ -272,6 +275,12 @@ public class GmailService {
             return builder.toString();
         }
         return "";
+    }
+
+    private static String normalizeMimeType(String rawMimeType) {
+        int semicolon = rawMimeType.indexOf(';');
+        String base = semicolon >= 0 ? rawMimeType.substring(0, semicolon) : rawMimeType;
+        return base.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String decodeBody(GmailMessageBody body) {

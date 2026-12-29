@@ -152,23 +152,60 @@ class GmailServiceTest {
     }
 
     @Test
-    void listsMessagesWithAsiaJakartaDateWindowAndFetchesFormatFullUsingUserToken() {
+    void listsMessagesWithAsiaJakartaDateWindowAndFetchesRealisticFormatFullPayload() {
         when(googleTokenService.getValidAccessToken(11L)).thenReturn("user-11-google-token");
 
-        String bodyBase64 = encodeBase64Url("Paid IDR 50000");
+        String plainBase64 = encodeBase64Url("Paid IDR 50000");
+        String htmlBase64 = encodeBase64Url("<p>Paid IDR 50000</p>");
         String detailJson = """
                 {
                   "id": "m-100",
+                  "threadId": "t-100",
+                  "labelIds": ["INBOX", "UNREAD"],
+                  "snippet": "Paid IDR 50000",
+                  "sizeEstimate": 51200,
                   "payload": {
-                    "mimeType": "text/plain",
+                    "partId": "",
+                    "mimeType": "multipart/mixed",
+                    "filename": "",
                     "headers": [
                       {"name": "From", "value": "notif@bank.id"},
                       {"name": "Subject", "value": "QRIS Payment"}
                     ],
-                    "body": {"data": "%s"}
+                    "body": {"size": 0},
+                    "parts": [
+                      {
+                        "partId": "0",
+                        "mimeType": "multipart/alternative",
+                        "parts": [
+                          {
+                            "partId": "0.0",
+                            "mimeType": "text/plain; charset=UTF-8",
+                            "body": {"size": 14, "data": "%s"}
+                          },
+                          {
+                            "partId": "0.1",
+                            "mimeType": "text/html; charset=UTF-8",
+                            "body": {"size": 21, "data": "%s"}
+                          }
+                        ]
+                      },
+                      {
+                        "partId": "1",
+                        "mimeType": "image/png",
+                        "filename": "logo.png",
+                        "body": {"attachmentId": "ANG-img-1", "size": 4096}
+                      },
+                      {
+                        "partId": "2",
+                        "mimeType": "application/pdf",
+                        "filename": "receipt.pdf",
+                        "body": {"attachmentId": "ANG-pdf-1", "size": 45120}
+                      }
+                    ]
                   }
                 }
-                """.formatted(bodyBase64);
+                """.formatted(plainBase64, htmlBase64);
 
         mockServer.expect(requestTo(startsWith("https://gmail.googleapis.com/gmail/v1/users/me/messages?")))
                 .andExpect(method(HttpMethod.GET))
@@ -177,7 +214,7 @@ class GmailServiceTest {
                         containsString("after:2026/12/29"),
                         containsString("before:2026/12/30")
                 )))
-                .andRespond(withSuccess("{\"messages\":[{\"id\":\"m-100\"}]}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"messages\":[null,{\"id\":\"m-100\",\"threadId\":\"t-100\"}]}", MediaType.APPLICATION_JSON));
 
         mockServer.expect(requestTo("https://gmail.googleapis.com/gmail/v1/users/me/messages/m-100?format=full"))
                 .andExpect(method(HttpMethod.GET))
@@ -260,6 +297,16 @@ class GmailServiceTest {
         RawEmailInput fallbackDate = GmailService.toRawEmailInput("m-201", new GmailMessageDetail("m-201", null, partWithDateComment));
         assertThat(fallbackDate).isNotNull();
         assertThat(fallbackDate.receivedAt()).isEqualTo(Instant.parse("2026-12-26T05:00:00Z"));
+
+        GmailMessagePart partWithDoubleSpaceDay = new GmailMessagePart(
+                "text/plain",
+                List.of(new GmailHeader("Date", "Sat,  5 Dec 2026 09:00:00 +0700 (WIB)")),
+                new GmailMessageBody(bodyBase64),
+                null
+        );
+        RawEmailInput doubleSpaceDate = GmailService.toRawEmailInput("m-201b", new GmailMessageDetail("m-201b", null, partWithDoubleSpaceDay));
+        assertThat(doubleSpaceDate).isNotNull();
+        assertThat(doubleSpaceDate.receivedAt()).isEqualTo(Instant.parse("2026-12-05T02:00:00Z"));
 
         GmailMessagePart partWithMalformedDate = new GmailMessagePart(
                 "text/plain",

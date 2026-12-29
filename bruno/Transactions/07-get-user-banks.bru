@@ -1,0 +1,15 @@
+meta {
+  name: Get User Banks
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/transactions/bank
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{accessToken}}
+}

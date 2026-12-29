@@ -72,6 +72,10 @@ class TransactionIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
 
+        mockMvc.perform(get("/api/transactions/bank"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+
         mockMvc.perform(post("/api/transactions")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
@@ -311,6 +315,16 @@ class TransactionIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].bankName").value("Mandiri"))
                 .andExpect(jsonPath("$.data.items[0].description").value("Kopi Kenangan"));
 
+        // List distinct banks used by user (sorted alphabetically, excludes null bankName)
+        mockMvc.perform(get("/api/transactions/bank")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data[0].bankName").value("BCA"))
+                .andExpect(jsonPath("$.data[1].bankName").value("Jago"))
+                .andExpect(jsonPath("$.data[2].bankName").value("Mandiri"));
+
         // Invalid enum param returns 400 (not 500)
         mockMvc.perform(get("/api/transactions")
                         .header("Authorization", "Bearer " + jwt)
@@ -367,11 +381,12 @@ class TransactionIntegrationTest {
                 .currency("IDR")
                 .transactionType(TransactionType.EXPENSE)
                 .category("FOOD")
+                .bankName("BCA")
                 .description("Secret Dinner")
                 .transactionDate(Instant.parse("2026-12-26T10:00:00Z"))
                 .build());
 
-        // User B sees empty list and empty summary
+        // User B sees empty list, empty summary, and empty banks
         mockMvc.perform(get("/api/transactions").header("Authorization", "Bearer " + jwtB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(0));
@@ -379,6 +394,10 @@ class TransactionIntegrationTest {
         mockMvc.perform(get("/api/transactions/summary").header("Authorization", "Bearer " + jwtB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.currencies.length()").value(0));
+
+        mockMvc.perform(get("/api/transactions/bank").header("Authorization", "Bearer " + jwtB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
 
         // User B gets 404 when trying to view, update, or delete User A's transaction
         mockMvc.perform(get("/api/transactions/{id}", txOfA.getId())

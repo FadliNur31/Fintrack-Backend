@@ -2,6 +2,7 @@ package com.fadli.fintrack.transaction.controller;
 
 import com.fadli.fintrack.auth.controller.AuthController;
 import com.fadli.fintrack.common.dto.ApiResponse;
+import com.fadli.fintrack.transaction.dto.BankResponse;
 import com.fadli.fintrack.transaction.dto.CreateTransactionRequest;
 import com.fadli.fintrack.transaction.dto.TransactionPageResponse;
 import com.fadli.fintrack.transaction.dto.TransactionResponse;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/transactions")
@@ -64,6 +66,15 @@ public class TransactionController {
         Long userId = AuthController.extractUserId(jwt);
         TransactionSummaryResponse summary = transactionService.getSummary(userId, from, to, currency);
         return ResponseEntity.ok(ApiResponse.success("Transaction summary retrieved", summary));
+    }
+
+    @GetMapping("/bank")
+    public ResponseEntity<ApiResponse<List<BankResponse>>> getBanks(
+            @AuthenticationPrincipal Jwt jwt) {
+
+        Long userId = AuthController.extractUserId(jwt);
+        List<BankResponse> banks = transactionService.getBanks(userId);
+        return ResponseEntity.ok(ApiResponse.success("Banks retrieved", banks));
     }
 
     @GetMapping("/{id}")

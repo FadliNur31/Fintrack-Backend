@@ -1,6 +1,7 @@
 package com.fadli.fintrack.transaction.service;
 
 import com.fadli.fintrack.common.exception.ResourceNotFoundException;
+import com.fadli.fintrack.transaction.dto.BankResponse;
 import com.fadli.fintrack.transaction.dto.CreateTransactionRequest;
 import com.fadli.fintrack.transaction.dto.TransactionPageResponse;
 import com.fadli.fintrack.transaction.dto.TransactionResponse;
@@ -183,6 +184,21 @@ public class TransactionService {
                 .toList();
 
         return new TransactionSummaryResponse(from, to, currencies);
+    }
+
+    @Transactional(readOnly = true)
+    public List<BankResponse> getBanks(Long userId) {
+        Map<String, String> distinctByLower = new LinkedHashMap<>();
+        for (String rawName : transactionRepository.findDistinctBankNamesByUserId(userId)) {
+            String trimmed = trimToNull(rawName);
+            if (trimmed != null) {
+                distinctByLower.putIfAbsent(trimmed.toLowerCase(Locale.ROOT), trimmed);
+            }
+        }
+        return distinctByLower.values().stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .map(BankResponse::new)
+                .toList();
     }
 
     private static CurrencySummary buildCurrencySummary(String currency, List<TransactionSummaryRow> rows) {

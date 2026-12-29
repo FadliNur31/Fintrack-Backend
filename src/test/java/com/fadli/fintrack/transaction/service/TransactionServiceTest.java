@@ -1,6 +1,7 @@
 package com.fadli.fintrack.transaction.service;
 
 import com.fadli.fintrack.common.exception.ResourceNotFoundException;
+import com.fadli.fintrack.transaction.dto.BankResponse;
 import com.fadli.fintrack.transaction.dto.CreateTransactionRequest;
 import com.fadli.fintrack.transaction.dto.TransactionResponse;
 import com.fadli.fintrack.transaction.dto.TransactionSummaryResponse;
@@ -193,5 +194,20 @@ class TransactionServiceTest {
         when(transactionRepository.findByIdAndUserId(999L, 1L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> transactionService.getTransaction(1L, 999L))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getBanksReturnsDistinctNonBlankBanksDeduplicatedCaseInsensitivelyForUser() {
+        Long userId = 1L;
+        when(transactionRepository.findDistinctBankNamesByUserId(userId))
+                .thenReturn(List.of("  ", "BCA", "bca", "Mandiri", "SeaBank"));
+
+        List<BankResponse> banks = transactionService.getBanks(userId);
+
+        assertThat(banks).containsExactly(
+                new BankResponse("BCA"),
+                new BankResponse("Mandiri"),
+                new BankResponse("SeaBank")
+        );
     }
 }

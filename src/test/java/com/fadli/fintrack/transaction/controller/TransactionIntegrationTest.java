@@ -191,6 +191,23 @@ class TransactionIntegrationTest {
                 .andExpect(jsonPath("$.data.description").value("Nasi Padang + Es Teh"))
                 .andExpect(jsonPath("$.data.externalReference").value("CASH-001"));
 
+        // Partial update omitting bankName preserves existing bankName
+        mockMvc.perform(patch("/api/transactions/{id}", txId)
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"Nasi Padang Special\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bankName").value("Mandiri"))
+                .andExpect(jsonPath("$.data.description").value("Nasi Padang Special"));
+
+        // Partial update with blank bankName clears bankName to null
+        mockMvc.perform(patch("/api/transactions/{id}", txId)
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bankName\":\"   \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.bankName").doesNotExist());
+
         // Delete
         mockMvc.perform(delete("/api/transactions/{id}", txId)
                         .header("Authorization", "Bearer " + jwt))

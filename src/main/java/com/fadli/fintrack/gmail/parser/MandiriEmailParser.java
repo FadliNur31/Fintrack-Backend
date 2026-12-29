@@ -13,13 +13,6 @@ final class MandiriEmailParser {
             "(?i)(simpan\\s+email\\s+ini\\s+sebagai\\s+referensi|terima\\s+kasih\\s+telah\\s+bertransaksi\\s+di\\s+aplikasi\\s+livin|mandiri\\s+call\\s+14000|pt\\.?\\s+bank\\s+mandiri)"
     );
 
-    private static final Pattern MANDIRI_COUNTERPARTY_LINE = Pattern.compile(
-            "(?i)^\\s*(?:nama\\s+penerima|penerima|nama\\s+merchant|merchant(?!\\s+(?:location|pan|id|city|category|code)\\b)|penyedia\\s+jasa|biller|tujuan\\s+transfer|tujuan|nama\\s+pengirim|pengirim)\\s*(?:[:=\\-]\\s*|\\s+)(.+)$"
-    );
-    private static final Pattern MANDIRI_STANDALONE_COUNTERPARTY_LABEL = Pattern.compile(
-            "(?i)^\\s*(?:nama\\s+penerima|penerima|nama\\s+merchant|merchant|penyedia\\s+jasa|biller|tujuan\\s+transfer|tujuan|nama\\s+pengirim|pengirim)\\s*[:=\\-]?\\s*$"
-    );
-
     private MandiriEmailParser() {
     }
 
@@ -29,23 +22,12 @@ final class MandiriEmailParser {
             List<String> rawLines,
             Instant receivedAt,
             ZoneId defaultZoneId) {
-        List<String> contentLines = TransactionEmailParser.filterRelevantLines(rawLines, MANDIRI_FOOTER_LINE);
-        String counterparty = TransactionEmailParser.extractLabeledValue(
-                contentLines,
-                MANDIRI_COUNTERPARTY_LINE,
-                MANDIRI_STANDALONE_COUNTERPARTY_LABEL
-        );
-        String note = TransactionEmailParser.extractNote(contentLines);
-        String description = TransactionEmailParser.formatDescription(subject, counterparty, note);
-        String reference = TransactionEmailParser.extractReference(contentLines);
-
-        return TransactionEmailParser.assembleResult(
+        return TransactionEmailParser.parseWithFooter(
                 messageId,
                 BANK_NAME,
                 subject,
-                contentLines,
-                description,
-                reference,
+                rawLines,
+                MANDIRI_FOOTER_LINE,
                 receivedAt,
                 defaultZoneId
         );

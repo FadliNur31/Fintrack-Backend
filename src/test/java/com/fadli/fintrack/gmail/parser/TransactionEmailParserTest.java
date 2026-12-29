@@ -372,6 +372,80 @@ class TransactionEmailParserTest {
     }
 
     @Test
+    void parsesEnglishMandiriMerchantNameAndBcaPenyediaJasaAndTotalMerchantName() {
+        RawEmailInput englishMandiri = new RawEmailInput(
+                "msg-mandiri-en",
+                "notifikasi@bankmandiri.co.id",
+                "QRIS Payment Notification",
+                """
+                Merchant Name : Oppa RiceBowl
+                Transaction Date : 29 Dec 2026
+                Transaction Time : 08:12:02
+                Amount : IDR 32,000.00
+                """,
+                null
+        );
+        EmailParseResult enResult = parser.parse(englishMandiri);
+        assertThat(enResult.status()).isEqualTo(ParseStatus.PARSED);
+        assertThat(enResult.transaction().bankName()).isEqualTo("Mandiri");
+        assertThat(enResult.transaction().description()).isEqualTo("Oppa RiceBowl");
+        assertThat(enResult.transaction().transactionDate()).isEqualTo(Instant.parse("2026-12-29T01:12:02Z"));
+
+        RawEmailInput bcaBill = new RawEmailInput(
+                "msg-bca-bill",
+                "bca@bca.co.id",
+                "Internet Transaction",
+                """
+                Status : Successful
+                Transaction Date : 29 Dec 2026 09:00:00
+                Penyedia Jasa : IndiHome
+                Total Payment : IDR 350,000.00
+                """,
+                null
+        );
+        EmailParseResult billResult = parser.parse(bcaBill);
+        assertThat(billResult.status()).isEqualTo(ParseStatus.PARSED);
+        assertThat(billResult.transaction().bankName()).isEqualTo("BCA");
+        assertThat(billResult.transaction().category()).isEqualTo("BILL_PAYMENT");
+        assertThat(billResult.transaction().description()).isEqualTo("IndiHome");
+
+        RawEmailInput totalBuah = new RawEmailInput(
+                "msg-total-buah",
+                "notifikasi@bankmandiri.co.id",
+                "Pembayaran QRIS Berhasil",
+                """
+                Penerima
+                Total Buah Segar
+                Jakarta Selatan - ID
+                Tanggal 29 Des 2026
+                Jam 10:00:00 WIB
+                Nominal Transaksi Rp 75.000,00
+                """,
+                null
+        );
+        EmailParseResult totalBuahResult = parser.parse(totalBuah);
+        assertThat(totalBuahResult.status()).isEqualTo(ParseStatus.PARSED);
+        assertThat(totalBuahResult.transaction().description()).isEqualTo("Total Buah Segar");
+
+        RawEmailInput emptyPenerimaBeforeCatatan = new RawEmailInput(
+                "msg-penerima-catatan",
+                "notifikasi@bankmandiri.co.id",
+                "Transfer Berhasil",
+                """
+                Penerima
+                Catatan : Makan siang
+                Tanggal 29 Des 2026
+                Jam 12:00:00 WIB
+                Nominal Transaksi Rp 25.000,00
+                """,
+                null
+        );
+        EmailParseResult catatanResult = parser.parse(emptyPenerimaBeforeCatatan);
+        assertThat(catatanResult.status()).isEqualTo(ParseStatus.PARSED);
+        assertThat(catatanResult.transaction().description()).isEqualTo("Makan siang");
+    }
+
+    @Test
     void ignoresBalanceLabelThatStartsWithJumlahOrTotal() {
         RawEmailInput email = new RawEmailInput(
                 "msg-balance-trap",

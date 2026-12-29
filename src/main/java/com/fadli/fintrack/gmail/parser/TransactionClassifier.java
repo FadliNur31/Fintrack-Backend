@@ -54,13 +54,17 @@ final class TransactionClassifier {
     );
 
     private static final Pattern NON_CATEGORY_METADATA_LINE = Pattern.compile(
-            "(?i)^\\s*(?:acquirer|pengakuisisi|sumber\\s+dana|source\\s+of\\s+fund|merchant\\s+(?:pan|location|id|city|category|code)|customer\\s+pan|terminal\\s+id)\\b"
+            "(?i)^\\s*(?:acquirer|pengakuisisi|sumber\\s+dana|source\\s+of\\s+funds?|rekening\\s+sumber|dari\\s+rekening|merchant\\s+(?:pan|location|id|city|category|code)|customer\\s+pan|terminal\\s+id)\\b"
+    );
+    private static final Pattern STANDALONE_SINGLE_VALUE_METADATA_LABEL = Pattern.compile(
+            "(?i)^\\s*(?:acquirer|pengakuisisi)\\s*[:=\\-]?\\s*$"
     );
     private static final Pattern STANDALONE_SOURCE_FUND_LABEL = Pattern.compile(
-            "(?i)^\\s*(?:sumber\\s+dana|source\\s+of\\s+fund)\\s*[:=\\-]?\\s*$"
+            "(?i)^\\s*(?:sumber\\s+dana|source\\s+of\\s+funds?|rekening\\s+sumber)\\s*[:=\\-]?\\s*$"
     );
+    private static final Pattern MASKED_ACCOUNT_LINE = Pattern.compile("^[\\d*xX\\s-]+$");
     private static final Pattern TRANSACTION_FIELD_START = Pattern.compile(
-            "(?i)^\\s*(?:status|tanggal|jam|waktu|nominal|jumlah|total|penerima|nama\\s+penerima|pengirim|tujuan|merchant|payment\\s+to|jenis|tipe|transaction|no\\.?\\s*ref|rrn|reference|berita|catatan|keterangan)\\b"
+            "(?i)^\\s*(?:status|tanggal|jam|waktu|nominal|jumlah|total|penerima|nama\\s+penerima|pengirim|tujuan|merchant|penyedia\\s+jasa|biller|payment\\s+to|jenis|tipe|transaction|no\\.?\\s*ref|rrn|reference|berita|catatan|keterangan)\\b"
     );
 
     private static final Pattern CATEGORY_SAVINGS = Pattern.compile("(?i)\\b(tabungan|kantong\\s+nabung|deposito|reksadana|investasi|savings?)\\b");
@@ -159,18 +163,31 @@ final class TransactionClassifier {
             sb.append(subject).append('\n');
         }
         if (contentLines != null) {
-            int skipSourceFundLines = 0;
+            boolean skipNextValueLine = false;
+            boolean checkSecondSourceLine = false;
             for (String line : contentLines) {
-                if (skipSourceFundLines > 0) {
-                    if (TRANSACTION_FIELD_START.matcher(line).find()) {
-                        skipSourceFundLines = 0;
-                    } else {
-                        skipSourceFundLines--;
+                if (skipNextValueLine) {
+                    skipNextValueLine = false;
+                    if (!TRANSACTION_FIELD_START.matcher(line).find()) {
+                        checkSecondSourceLine = checkSecondSourceLine && MASKED_ACCOUNT_LINE.matcher(line).matches();
+                        continue;
+                    }
+                    checkSecondSourceLine = false;
+                } else if (checkSecondSourceLine) {
+                    checkSecondSourceLine = false;
+                    if (!TRANSACTION_FIELD_START.matcher(line).find()) {
                         continue;
                     }
                 }
+
                 if (STANDALONE_SOURCE_FUND_LABEL.matcher(line).matches()) {
-                    skipSourceFundLines = 2;
+                    skipNextValueLine = true;
+                    checkSecondSourceLine = true;
+                    continue;
+                }
+                if (STANDALONE_SINGLE_VALUE_METADATA_LABEL.matcher(line).matches()) {
+                    skipNextValueLine = true;
+                    checkSecondSourceLine = false;
                     continue;
                 }
                 if (NON_CATEGORY_METADATA_LINE.matcher(line).find()) {

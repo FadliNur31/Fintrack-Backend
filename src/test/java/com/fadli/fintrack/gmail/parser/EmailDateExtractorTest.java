@@ -37,12 +37,39 @@ class EmailDateExtractorTest {
     @Test
     void preservesInlineTimestampWithoutBeingOverwrittenByAnotherTimeLine() {
         Instant extracted = EmailDateExtractor.extract(
-                List.of("Transaction Date : 29 Dec 2026 08:12:02", "Waktu cetak : 23:59:59 WIB"),
+                List.of("Transaction Date : 29 Dec 2026 08:12:02", "Jam 23:59:59 WIB"),
                 null,
                 JAKARTA
         );
 
         assertThat(extracted).isEqualTo(Instant.parse("2026-12-29T01:12:02Z"));
+    }
+
+    @Test
+    void combinesJamTransaksiTransactionTimeBareTimeAfterBrAndTwoLineJamLabel() {
+        assertThat(EmailDateExtractor.extract(
+                List.of("Tanggal Transaksi : 29 Des 2026", "Jam Transaksi : 07:51:17 WIB"),
+                null,
+                JAKARTA
+        )).isEqualTo(Instant.parse("2026-12-29T00:51:17Z"));
+
+        assertThat(EmailDateExtractor.extract(
+                List.of("Transaction Date : 29 Dec 2026", "Transaction Time : 08:12:02"),
+                null,
+                JAKARTA
+        )).isEqualTo(Instant.parse("2026-12-29T01:12:02Z"));
+
+        assertThat(EmailDateExtractor.extract(
+                List.of("Tanggal 29 Des 2026", "07:51:17 WIB"),
+                null,
+                JAKARTA
+        )).isEqualTo(Instant.parse("2026-12-29T00:51:17Z"));
+
+        assertThat(EmailDateExtractor.extract(
+                List.of("Tanggal 29 Des 2026", "Jam", "07:51:17 WIB"),
+                null,
+                JAKARTA
+        )).isEqualTo(Instant.parse("2026-12-29T00:51:17Z"));
     }
 
     @Test

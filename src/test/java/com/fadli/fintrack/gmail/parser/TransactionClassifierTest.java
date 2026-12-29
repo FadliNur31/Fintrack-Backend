@@ -83,4 +83,31 @@ class TransactionClassifierTest {
         );
         assertThat(savingsCategory).isEqualTo("SAVINGS");
     }
+
+    @Test
+    void handlesTwoLineAcquirerPluralSourceOfFundsAndSingleLineSumberDanaWithoutSwallowingFields() {
+        String twoLineAcquirer = TransactionClassifier.inferCategory(
+                "Notifikasi Transaksi QR",
+                List.of(
+                        "Penerima",
+                        "IDM QRIS LIVIN",
+                        "Pengakuisisi",
+                        "ShopeePay",
+                        "Source of Funds : Savings Account"
+                ),
+                TransactionType.EXPENSE
+        );
+        assertThat(twoLineAcquirer).isEqualTo("QRIS");
+
+        String singleLineSourceBeforeBill = TransactionClassifier.inferCategory(
+                "Notifikasi Transaksi",
+                List.of(
+                        "Sumber Dana",
+                        "Mandiri Tabungan Now",
+                        "Penyedia Jasa : PLN"
+                ),
+                TransactionType.EXPENSE
+        );
+        assertThat(singleLineSourceBeforeBill).isEqualTo("BILL_PAYMENT");
+    }
 }

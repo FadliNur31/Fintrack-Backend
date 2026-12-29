@@ -47,7 +47,13 @@ final class EmailDateExtractor {
             Pattern.CASE_INSENSITIVE
     );
     private static final Pattern TIME_LABEL_LINE = Pattern.compile(
-            "(?i)^\\s*(?:jam|waktu(?:\\s+transaksi)?|time)\\s*(?:[:=\\-]\\s*|\\s+)(\\d{1,2})[:.](\\d{2})(?:[:.](\\d{2}))?\\s*(WIB|WITA|WIT|UTC|GMT|Z|[+-]\\d{2}:?\\d{2})?\\b"
+            "(?i)^\\s*(?:jam(?:\\s+transaksi)?|waktu(?:\\s+transaksi)?|(?:transaction\\s+)?time|pukul)\\s*(?:[:=\\-]\\s*|\\s+)(\\d{1,2})[:.](\\d{2})(?:[:.](\\d{2}))?\\s*(WIB|WITA|WIT|UTC|GMT|Z|[+-]\\d{2}:?\\d{2})?\\b"
+    );
+    private static final Pattern STANDALONE_TIME_LABEL = Pattern.compile(
+            "(?i)^\\s*(?:jam(?:\\s+transaksi)?|waktu(?:\\s+transaksi)?|(?:transaction\\s+)?time)\\s*[:=\\-]?\\s*$"
+    );
+    private static final Pattern BARE_TIME_LINE = Pattern.compile(
+            "(?i)^\\s*(\\d{1,2}):(\\d{2})(?::(\\d{2}))?\\s*(WIB|WITA|WIT|UTC|GMT|Z|[+-]\\d{2}:?\\d{2})?\\s*$"
     );
 
     private static final Map<String, Integer> MONTH_LOOKUP = Map.ofEntries(
@@ -110,9 +116,16 @@ final class EmailDateExtractor {
 
     private static ParsedTime findSeparateTime(List<String> contentLines, int dateLineIndex, ZoneId defaultZoneId) {
         if (dateLineIndex + 1 < contentLines.size()) {
-            ParsedTime adjacent = parseTimeLine(contentLines.get(dateLineIndex + 1), defaultZoneId);
-            if (adjacent != null) {
-                return adjacent;
+            String nextLine = contentLines.get(dateLineIndex + 1);
+            if (!NON_TRANSACTION_DATE_LINE.matcher(nextLine).find()) {
+                ParsedTime adjacent = parseTimeLine(nextLine, defaultZoneId);
+                if (adjacent != null) {
+                    return adjacent;
+                }
+                ParsedTime bareAdjacent = parseBareTimeLine(nextLine, defaultZoneId);
+                if (bareAdjacent != null) {
+                    return bareAdjacent;
+                }
             }
         }
         for (int i = 0; i < contentLines.size(); i++) {
@@ -120,10 +133,17 @@ final class EmailDateExtractor {
                 continue;
             }
             String line = contentLines.get(i);
-            if (!NON_TRANSACTION_DATE_LINE.matcher(line).find()) {
-                ParsedTime candidate = parseTimeLine(line, defaultZoneId);
-                if (candidate != null) {
-                    return candidate;
+            if (NON_TRANSACTION_DATE_LINE.matcher(line).find()) {
+                continue;
+            }
+            ParsedTime candidate = parseTimeLine(line, defaultZoneId);
+            if (candidate != null) {
+                return candidate;
+            }
+            if (STANDALONE_TIME_LABEL.matcher(line).matches() && i + 1 < contentLines.size()) {
+                ParsedTime nextBare = parseBareTimeLine(contentLines.get(i + 1), defaultZoneId);
+                if (nextBare != null) {
+                    return nextBare;
                 }
             }
         }
@@ -131,7 +151,14 @@ final class EmailDateExtractor {
     }
 
     private static ParsedTime parseTimeLine(String line, ZoneId defaultZoneId) {
-        Matcher matcher = TIME_LABEL_LINE.matcher(line);
+        return extractTimeFromMatcher(TIME_LABEL_LINE.matcher(line), defaultZoneId);
+    }
+
+    private static ParsedTime parseBareTimeLine(String line, ZoneId defaultZoneId) {
+        return extractTimeFromMatcher(BARE_TIME_LINE.matcher(line), defaultZoneId);
+    }
+
+    private static ParsedTime extractTimeFromMatcher(Matcher matcher, ZoneId defaultZoneId) {
         if (!matcher.find()) {
             return null;
         }

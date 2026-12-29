@@ -43,7 +43,7 @@ public class TransactionEmailParser {
             "(?i)^\\s*(?:berita\\s+transfer|berita|catatan|keterangan|deskripsi|description|remark|note|memo)\\s*[:=\\-]?\\s*$"
     );
     private static final Pattern KNOWN_FIELD_LINE = Pattern.compile(
-            "(?i)^\\s*(?:status|tanggal|jam|waktu|nominal|jumlah|total|biaya|no\\.?\\s*ref|nomor\\s+referensi|rrn|reference|merchant\\s+(?:pan|location|id|city|category|code)|customer\\s+pan|pengakuisisi|acquirer|terminal\\s+id|sumber\\s+dana|source\\s+of\\s+fund|transaction\\s+(?:date|type|id)|jenis\\s+transaksi|tipe\\s+transaksi)\\b"
+            "(?i)^\\s*(?:status|tanggal|jam|waktu|date|time|nominal|jumlah|amount|total(?:\\s+(?:pembayaran|transaksi|transfer|bayar|tagihan|biaya|amount|payment|paid|charged)|\\s*[:=\\-])|biaya|no\\.?\\s*ref|nomor\\s+referensi|rrn|reference|merchant\\s+(?:pan|location|id|city|category|code)|customer\\s+pan|pengakuisisi|acquirer|terminal\\s+id|sumber\\s+dana|source\\s+of\\s+funds?|rekening\\s+(?:tujuan|sumber)|transaction\\s+(?:date|time|type|id)|jenis\\s+transaksi|tipe\\s+transaksi|berita|catatan|keterangan|note|remark|memo)\\b"
     );
     private static final Pattern STANDALONE_DATE_TOKEN = Pattern.compile("^\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}$");
 
@@ -81,33 +81,26 @@ public class TransactionEmailParser {
             return MandiriEmailParser.parse(messageId, subject, rawLines, email.receivedAt(), defaultZoneId);
         }
 
-        List<String> contentLines = filterRelevantLines(rawLines, null);
-        String counterparty = extractLabeledValue(contentLines, COUNTERPARTY_LINE, STANDALONE_COUNTERPARTY_LABEL);
-        String note = extractNote(contentLines);
-        String description = formatDescription(subject, counterparty, note);
-        String reference = extractReference(contentLines);
-
-        return assembleResult(
+        return parseWithFooter(
                 messageId,
                 bankName,
                 subject,
-                contentLines,
-                description,
-                reference,
+                rawLines,
+                null,
                 email.receivedAt(),
                 defaultZoneId
         );
     }
 
-    static EmailParseResult assembleResult(
+    static EmailParseResult parseWithFooter(
             String messageId,
             String bankName,
             String subject,
-            List<String> contentLines,
-            String description,
-            String reference,
+            List<String> rawLines,
+            Pattern extraFooterPattern,
             Instant receivedAt,
             ZoneId defaultZoneId) {
+        List<String> contentLines = filterRelevantLines(rawLines, extraFooterPattern);
         String relevantBody = String.join("\n", contentLines);
         String combinedText = subject.isBlank() ? relevantBody : subject + "\n" + relevantBody;
 
@@ -135,6 +128,11 @@ public class TransactionEmailParser {
         if (transactionDate == null) {
             return EmailParseResult.uncertain(messageId, "Unable to determine transaction date");
         }
+
+        String counterparty = extractLabeledValue(contentLines, COUNTERPARTY_LINE, STANDALONE_COUNTERPARTY_LABEL);
+        String note = extractNote(contentLines);
+        String description = formatDescription(subject, counterparty, note);
+        String reference = extractReference(contentLines);
 
         ParsedTransaction parsed = new ParsedTransaction(
                 amountResult.money().amount(),
@@ -178,7 +176,10 @@ public class TransactionEmailParser {
             }
             if (standaloneLabelPattern.matcher(line).matches() && i + 1 < lines.size()) {
                 String nextLine = cleanInlineValue(lines.get(i + 1));
-                if (!nextLine.isBlank() && !KNOWN_FIELD_LINE.matcher(nextLine).find()) {
+                if (!nextLine.isBlank()
+                        && !KNOWN_FIELD_LINE.matcher(nextLine).find()
+                        && !inlinePattern.matcher(nextLine).find()
+                        && !standaloneLabelPattern.matcher(nextLine).matches()) {
                     return nextLine;
                 }
             }

@@ -111,9 +111,11 @@ class GmailSyncServiceTest {
             entry.setId(logIdSeq.incrementAndGet());
             return entry;
         });
+        java.util.concurrent.atomic.AtomicReference<Transaction> savedTxRef = new java.util.concurrent.atomic.AtomicReference<>();
         when(transactionRepository.save(any(Transaction.class))).thenAnswer(inv -> {
             Transaction tx = inv.getArgument(0);
             tx.setId(501L);
+            savedTxRef.set(tx);
             return tx;
         });
 
@@ -130,6 +132,8 @@ class GmailSyncServiceTest {
         assertThat(response.items().get(1).status()).isEqualTo(EmailSyncStatus.SUCCESS);
         assertThat(response.items().get(1).transactionId()).isEqualTo(501L);
         assertThat(response.items().get(1).parsedTransaction().amount()).isEqualByComparingTo("150000.00");
+        assertThat(response.items().get(1).parsedTransaction().bankName()).isEqualTo("BCA");
+        assertThat(savedTxRef.get().getBankName()).isEqualTo("BCA");
         assertThat(response.items().get(2).status()).isEqualTo(EmailSyncStatus.SKIPPED);
         assertThat(response.items().get(3).status()).isEqualTo(EmailSyncStatus.UNCERTAIN);
         assertThat(response.items().get(4).status()).isEqualTo(EmailSyncStatus.FAILED);

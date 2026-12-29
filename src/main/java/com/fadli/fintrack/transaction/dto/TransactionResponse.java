@@ -11,6 +11,7 @@ public record TransactionResponse(
         String currency,
         TransactionType transactionType,
         String category,
+        String bankName,
         String description,
         String externalReference,
         String source,

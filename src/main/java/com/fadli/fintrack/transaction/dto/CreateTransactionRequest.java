@@ -25,6 +25,9 @@ public record CreateTransactionRequest(
         @Size(max = 64, message = "Category must not exceed 64 characters")
         String category,
 
+        @Size(max = 64, message = "Bank name must not exceed 64 characters")
+        String bankName,
+
         @Size(max = 500, message = "Description must not exceed 500 characters")
         String description,
 

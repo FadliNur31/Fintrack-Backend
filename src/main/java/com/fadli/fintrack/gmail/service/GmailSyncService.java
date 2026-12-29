@@ -167,6 +167,7 @@ public class GmailSyncService {
                         .currency(parsed.currency())
                         .transactionType(parsed.transactionType())
                         .category(parsed.category())
+                        .bankName(parsed.bankName())
                         .description(parsed.description())
                         .externalReference(parsed.externalReference())
                         .transactionDate(parsed.transactionDate())

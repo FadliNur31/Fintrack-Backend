@@ -89,6 +89,7 @@ class TransactionIntegrationTest {
                 "ID",
                 TransactionType.EXPENSE,
                 "FOOD",
+                null,
                 "Invalid",
                 null,
                 Instant.parse("2026-12-26T05:00:00Z")
@@ -100,12 +101,31 @@ class TransactionIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // Create manual transaction
+        // Validation failure: bankName exceeds 64 chars
+        CreateTransactionRequest longBankReq = new CreateTransactionRequest(
+                new BigDecimal("10000.00"),
+                "IDR",
+                TransactionType.EXPENSE,
+                "FOOD",
+                "B".repeat(65),
+                "Too long bank",
+                null,
+                Instant.parse("2026-12-26T05:00:00Z")
+        );
+        mockMvc.perform(post("/api/transactions")
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(longBankReq)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        // Create manual transaction with bankName
         CreateTransactionRequest createReq = new CreateTransactionRequest(
                 new BigDecimal("42500.00"),
                 "idr",
                 TransactionType.EXPENSE,
                 "food",
+                "  BCA  ",
                 "Nasi Padang",
                 "CASH-001",
                 Instant.parse("2026-12-26T05:00:00Z")
@@ -119,25 +139,43 @@ class TransactionIntegrationTest {
                 .andExpect(jsonPath("$.data.amount").value(42500.00))
                 .andExpect(jsonPath("$.data.currency").value("IDR"))
                 .andExpect(jsonPath("$.data.category").value("FOOD"))
+                .andExpect(jsonPath("$.data.bankName").value("BCA"))
                 .andExpect(jsonPath("$.data.source").value("MANUAL"))
                 .andReturn();
 
         Long txId = objectMapper.readTree(createResult.getResponse().getContentAsString())
                 .path("data").path("id").asLong();
 
+        // Backwards-compatible JSON request omitting bankName succeeds with null bankName
+        mockMvc.perform(post("/api/transactions")
+                        .header("Authorization", "Bearer " + jwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 15000.00,
+                                  "transactionType": "EXPENSE",
+                                  "description": "Legacy Client Payload",
+                                  "transactionDate": "2026-12-26T06:00:00Z"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.bankName").doesNotExist());
+
         // Get by ID
         mockMvc.perform(get("/api/transactions/{id}", txId)
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(txId))
+                .andExpect(jsonPath("$.data.bankName").value("BCA"))
                 .andExpect(jsonPath("$.data.description").value("Nasi Padang"));
 
-        // Partial update (re-categorize and change description)
+        // Partial update (re-categorize, change bankName and description)
         UpdateTransactionRequest updateReq = new UpdateTransactionRequest(
                 new BigDecimal("45000.00"),
                 null,
                 null,
                 "dining",
+                "Mandiri",
                 "Nasi Padang + Es Teh",
                 null,
                 null
@@ -149,6 +187,7 @@ class TransactionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.amount").value(45000.00))
                 .andExpect(jsonPath("$.data.category").value("DINING"))
+                .andExpect(jsonPath("$.data.bankName").value("Mandiri"))
                 .andExpect(jsonPath("$.data.description").value("Nasi Padang + Es Teh"))
                 .andExpect(jsonPath("$.data.externalReference").value("CASH-001"));
 
@@ -183,6 +222,7 @@ class TransactionIntegrationTest {
                 .currency("IDR")
                 .transactionType(TransactionType.INCOME)
                 .category("SALARY")
+                .bankName("BCA")
                 .description("Gaji Desember")
                 .externalReference("SAL-2026-12")
                 .transactionDate(Instant.parse("2026-12-01T02:00:00Z"))
@@ -194,6 +234,7 @@ class TransactionIntegrationTest {
                 .currency("IDR")
                 .transactionType(TransactionType.EXPENSE)
                 .category("SAVINGS")
+                .bankName("Jago")
                 .description("Kantong Nabung")
                 .transactionDate(Instant.parse("2026-12-10T03:00:00Z"))
                 .build());
@@ -204,6 +245,7 @@ class TransactionIntegrationTest {
                 .currency("IDR")
                 .transactionType(TransactionType.EXPENSE)
                 .category(null)
+                .bankName("Mandiri")
                 .description("Kopi Kenangan")
                 .transactionDate(Instant.parse("2026-12-20T04:00:00Z"))
                 .build());
@@ -230,16 +272,27 @@ class TransactionIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].description").value("Cloud Hosting"))
                 .andExpect(jsonPath("$.data.items[1].description").value("Kopi Kenangan"));
 
-        // Filter by type, category, search, and verify GMAIL source
+        // Filter by type, category, bankName (case-insensitive), search, and verify GMAIL source
         mockMvc.perform(get("/api/transactions")
                         .header("Authorization", "Bearer " + jwt)
                         .param("type", "INCOME")
                         .param("category", "salary")
+                        .param("bankName", "bca")
                         .param("search", "SAL-2026"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.items[0].source").value("GMAIL"))
+                .andExpect(jsonPath("$.data.items[0].bankName").value("BCA"))
                 .andExpect(jsonPath("$.data.items[0].amount").value(5000000.00));
+
+        // Filter by bankName alone (case-insensitive)
+        mockMvc.perform(get("/api/transactions")
+                        .header("Authorization", "Bearer " + jwt)
+                        .param("bankName", "mandiri"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(1))
+                .andExpect(jsonPath("$.data.items[0].bankName").value("Mandiri"))
+                .andExpect(jsonPath("$.data.items[0].description").value("Kopi Kenangan"));
 
         // Invalid enum param returns 400 (not 500)
         mockMvc.perform(get("/api/transactions")

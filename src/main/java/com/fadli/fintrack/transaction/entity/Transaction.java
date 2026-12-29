@@ -57,6 +57,9 @@ public class Transaction {
     @Column(name = "category", length = 64)
     private String category;
 
+    @Column(name = "bank_name", length = 64)
+    private String bankName;
+
     @Column(name = "description", length = 500)
     private String description;
 

@@ -64,6 +64,7 @@ class TransactionServiceTest {
                 null,
                 TransactionType.EXPENSE,
                 "  food ",
+                "  BCA  ",
                 "  Lunch at Warung  ",
                 "   ",
                 txDate
@@ -76,6 +77,7 @@ class TransactionServiceTest {
         assertThat(response.currency()).isEqualTo("IDR");
         assertThat(response.transactionType()).isEqualTo(TransactionType.EXPENSE);
         assertThat(response.category()).isEqualTo("FOOD");
+        assertThat(response.bankName()).isEqualTo("BCA");
         assertThat(response.description()).isEqualTo("Lunch at Warung");
         assertThat(response.externalReference()).isNull();
         assertThat(response.source()).isEqualTo("MANUAL");
@@ -91,6 +93,7 @@ class TransactionServiceTest {
                 .currency("IDR")
                 .transactionType(TransactionType.EXPENSE)
                 .category("QRIS")
+                .bankName("BCA")
                 .description("Kopi")
                 .externalReference("REF-1")
                 .transactionDate(Instant.parse("2026-12-25T10:00:00Z"))
@@ -105,6 +108,7 @@ class TransactionServiceTest {
                 null,
                 "savings",
                 "   ",
+                "   ",
                 null,
                 null
         );
@@ -114,6 +118,7 @@ class TransactionServiceTest {
         assertThat(updated.amount()).isEqualByComparingTo("50000");
         assertThat(updated.currency()).isEqualTo("USD");
         assertThat(updated.category()).isEqualTo("SAVINGS");
+        assertThat(updated.bankName()).isNull();
         assertThat(updated.description()).isNull();
         assertThat(updated.externalReference()).isEqualTo("REF-1");
     }
@@ -169,15 +174,15 @@ class TransactionServiceTest {
         Instant start = Instant.parse("2026-12-20T00:00:00Z");
         Instant earlierEnd = Instant.parse("2026-12-10T00:00:00Z");
 
-        assertThatThrownBy(() -> transactionService.listTransactions(1L, null, null, null, start, earlierEnd, null, 0, 20))
+        assertThatThrownBy(() -> transactionService.listTransactions(1L, null, null, null, null, start, earlierEnd, null, 0, 20))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("from");
 
-        assertThatThrownBy(() -> transactionService.listTransactions(1L, null, null, null, null, null, null, -1, 20))
+        assertThatThrownBy(() -> transactionService.listTransactions(1L, null, null, null, null, null, null, null, -1, 20))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("page");
 
-        assertThatThrownBy(() -> transactionService.listTransactions(1L, null, null, null, null, null, null, 0, 101))
+        assertThatThrownBy(() -> transactionService.listTransactions(1L, null, null, null, null, null, null, null, 0, 101))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("size");
 

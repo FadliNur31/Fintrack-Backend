@@ -118,12 +118,14 @@ class GmailSyncIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].transactionId").isNumber())
                 .andExpect(jsonPath("$.data.items[0].parsedTransaction.amount").value(35000))
                 .andExpect(jsonPath("$.data.items[0].parsedTransaction.category").value("QRIS"))
+                .andExpect(jsonPath("$.data.items[0].parsedTransaction.bankName").value("SeaBank"))
                 .andExpect(jsonPath("$.data.items[1].status").value("SKIPPED"))
                 .andExpect(jsonPath("$.data.items[2].status").value("UNCERTAIN"));
 
         List<Transaction> savedTransactions = transactionRepository.findByUserIdOrderByTransactionDateDesc(user.getId());
         List<EmailSyncLog> savedLogs = emailSyncLogRepository.findByUserIdOrderBySyncedAtDesc(user.getId());
         assertThat(savedTransactions).hasSize(1);
+        assertThat(savedTransactions.getFirst().getBankName()).isEqualTo("SeaBank");
         assertThat(savedLogs).hasSize(3);
         assertThat(savedLogs).extracting(EmailSyncLog::getStatus)
                 .containsExactlyInAnyOrder(EmailSyncStatus.SUCCESS, EmailSyncStatus.SKIPPED, EmailSyncStatus.UNCERTAIN);

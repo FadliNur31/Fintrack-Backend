@@ -19,6 +19,7 @@ public final class TransactionSpecifications {
             Long userId,
             TransactionType type,
             String category,
+            String bankName,
             String currency,
             Instant from,
             Instant to,
@@ -33,6 +34,9 @@ public final class TransactionSpecifications {
             }
             if (category != null) {
                 predicates.add(cb.equal(root.get("category"), category));
+            }
+            if (bankName != null) {
+                predicates.add(cb.equal(cb.lower(root.get("bankName")), bankName.toLowerCase(Locale.ROOT)));
             }
             if (currency != null) {
                 predicates.add(cb.equal(root.get("currency"), currency));

@@ -54,6 +54,7 @@ public class TransactionService {
             Long userId,
             TransactionType type,
             String category,
+            String bankName,
             String currency,
             Instant from,
             Instant to,
@@ -65,6 +66,7 @@ public class TransactionService {
         validatePagination(page, size);
         String normalizedCurrency = normalizeOptionalCurrencyFilter(currency);
         String normalizedCategory = normalizeCategory(category);
+        String normalizedBankName = trimToNull(bankName);
         String normalizedSearch = trimToNull(search);
 
         Pageable pageable = PageRequest.of(
@@ -74,7 +76,7 @@ public class TransactionService {
         );
 
         Specification<Transaction> spec = TransactionSpecifications.withFilters(
-                userId, type, normalizedCategory, normalizedCurrency, from, to, normalizedSearch
+                userId, type, normalizedCategory, normalizedBankName, normalizedCurrency, from, to, normalizedSearch
         );
 
         Page<Transaction> resultPage = transactionRepository.findAll(spec, pageable);
@@ -115,6 +117,7 @@ public class TransactionService {
                 .currency(currency)
                 .transactionType(request.transactionType())
                 .category(normalizeCategory(request.category()))
+                .bankName(trimToNull(request.bankName()))
                 .description(trimToNull(request.description()))
                 .externalReference(trimToNull(request.externalReference()))
                 .transactionDate(request.transactionDate())
@@ -138,6 +141,9 @@ public class TransactionService {
         }
         if (request.category() != null) {
             transaction.setCategory(normalizeCategory(request.category()));
+        }
+        if (request.bankName() != null) {
+            transaction.setBankName(trimToNull(request.bankName()));
         }
         if (request.description() != null) {
             transaction.setDescription(trimToNull(request.description()));
@@ -239,6 +245,7 @@ public class TransactionService {
                 tx.getCurrency(),
                 tx.getTransactionType(),
                 tx.getCategory(),
+                tx.getBankName(),
                 tx.getDescription(),
                 tx.getExternalReference(),
                 source,

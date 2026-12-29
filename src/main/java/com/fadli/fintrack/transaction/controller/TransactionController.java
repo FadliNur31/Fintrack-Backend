@@ -39,6 +39,7 @@ public class TransactionController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) String category,
+            @RequestParam(required = false) String bankName,
             @RequestParam(required = false) String currency,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
@@ -48,7 +49,7 @@ public class TransactionController {
 
         Long userId = AuthController.extractUserId(jwt);
         TransactionPageResponse result = transactionService.listTransactions(
-                userId, type, category, currency, from, to, search, page, size
+                userId, type, category, bankName, currency, from, to, search, page, size
         );
         return ResponseEntity.ok(ApiResponse.success("Transactions retrieved", result));
     }

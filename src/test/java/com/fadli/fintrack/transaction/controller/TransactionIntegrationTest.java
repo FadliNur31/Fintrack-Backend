@@ -263,6 +263,26 @@ class TransactionIntegrationTest {
                 .andExpect(jsonPath("$.data.currencies[1].currency").value("USD"))
                 .andExpect(jsonPath("$.data.currencies[1].totalExpense").value(25.50))
                 .andExpect(jsonPath("$.data.currencies[1].netBalance").value(-25.50));
+
+        // Summary with all optional filters omitted (from/to/currency all null)
+        mockMvc.perform(get("/api/transactions/summary")
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currencies.length()").value(2))
+                .andExpect(jsonPath("$.data.currencies[0].currency").value("IDR"))
+                .andExpect(jsonPath("$.data.currencies[0].netBalance").value(3965000.00))
+                .andExpect(jsonPath("$.data.currencies[1].currency").value("USD"))
+                .andExpect(jsonPath("$.data.currencies[1].totalExpense").value(25.50));
+
+        // Summary filtered by currency only (case-insensitive)
+        mockMvc.perform(get("/api/transactions/summary")
+                        .header("Authorization", "Bearer " + jwt)
+                        .param("currency", "usd"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.currencies.length()").value(1))
+                .andExpect(jsonPath("$.data.currencies[0].currency").value("USD"))
+                .andExpect(jsonPath("$.data.currencies[0].totalExpense").value(25.50))
+                .andExpect(jsonPath("$.data.currencies[0].transactionCount").value(1));
     }
 
     @Test

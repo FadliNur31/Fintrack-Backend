@@ -11,9 +11,10 @@ import com.fadli.fintrack.transaction.dto.UpdateTransactionRequest;
 import com.fadli.fintrack.transaction.entity.Transaction;
 import com.fadli.fintrack.transaction.entity.TransactionType;
 import com.fadli.fintrack.transaction.repository.TransactionRepository;
+import com.fadli.fintrack.transaction.repository.TransactionSpecifications;
+import com.fadli.fintrack.transaction.repository.TransactionSummaryRow;
 import com.fadli.fintrack.user.entity.User;
 import com.fadli.fintrack.user.repository.UserRepository;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -25,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,7 +73,7 @@ public class TransactionService {
                 Sort.by(Sort.Order.desc("transactionDate"), Sort.Order.desc("id"))
         );
 
-        Specification<Transaction> spec = buildFilterSpecification(
+        Specification<Transaction> spec = TransactionSpecifications.withFilters(
                 userId, type, normalizedCategory, normalizedCurrency, from, to, normalizedSearch
         );
 
@@ -163,14 +163,11 @@ public class TransactionService {
         validateDateRange(from, to);
         String normalizedCurrency = normalizeOptionalCurrencyFilter(currency);
 
-        Specification<Transaction> spec = buildFilterSpecification(
-                userId, null, null, normalizedCurrency, from, to, null
-        );
-        List<Transaction> transactions = transactionRepository.findAll(spec);
+        List<TransactionSummaryRow> rows = transactionRepository.aggregateSummary(userId, from, to, normalizedCurrency);
 
-        Map<String, List<Transaction>> byCurrency = transactions.stream()
+        Map<String, List<TransactionSummaryRow>> byCurrency = rows.stream()
                 .collect(Collectors.groupingBy(
-                        tx -> tx.getCurrency() != null ? tx.getCurrency() : DEFAULT_CURRENCY,
+                        row -> row.currency() != null ? row.currency() : DEFAULT_CURRENCY,
                         TreeMap::new,
                         Collectors.toList()
                 ));
@@ -182,26 +179,30 @@ public class TransactionService {
         return new TransactionSummaryResponse(from, to, currencies);
     }
 
-    private static CurrencySummary buildCurrencySummary(String currency, List<Transaction> transactions) {
+    private static CurrencySummary buildCurrencySummary(String currency, List<TransactionSummaryRow> rows) {
         BigDecimal totalIncome = BigDecimal.ZERO;
         BigDecimal totalExpense = BigDecimal.ZERO;
+        long totalCount = 0L;
         Map<String, CategorySummary> categories = new LinkedHashMap<>();
 
-        for (Transaction tx : transactions) {
-            BigDecimal amount = tx.getAmount() != null ? tx.getAmount() : BigDecimal.ZERO;
-            if (tx.getTransactionType() == TransactionType.INCOME) {
+        for (TransactionSummaryRow row : rows) {
+            BigDecimal amount = row.totalAmount() != null ? row.totalAmount() : BigDecimal.ZERO;
+            long count = row.count();
+            totalCount += count;
+
+            if (row.transactionType() == TransactionType.INCOME) {
                 totalIncome = totalIncome.add(amount);
-            } else if (tx.getTransactionType() == TransactionType.EXPENSE) {
+            } else if (row.transactionType() == TransactionType.EXPENSE) {
                 totalExpense = totalExpense.add(amount);
             }
 
-            String categoryName = tx.getCategory() != null && !tx.getCategory().isBlank()
-                    ? tx.getCategory()
+            String categoryName = row.category() != null && !row.category().isBlank()
+                    ? row.category()
                     : UNCATEGORIZED;
-            String key = categoryName + "|" + tx.getTransactionType();
+            String key = categoryName + "|" + row.transactionType();
             categories.merge(
                     key,
-                    new CategorySummary(categoryName, tx.getTransactionType(), amount, 1),
+                    new CategorySummary(categoryName, row.transactionType(), amount, count),
                     (a, b) -> new CategorySummary(
                             a.category(),
                             a.transactionType(),
@@ -220,7 +221,7 @@ public class TransactionService {
                 totalIncome,
                 totalExpense,
                 totalIncome.subtract(totalExpense),
-                transactions.size(),
+                totalCount,
                 sortedCategories
         );
     }
@@ -228,46 +229,6 @@ public class TransactionService {
     private Transaction findOwnedTransaction(Long userId, Long transactionId) {
         return transactionRepository.findByIdAndUserId(transactionId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Transaction not found"));
-    }
-
-    private static Specification<Transaction> buildFilterSpecification(
-            Long userId,
-            TransactionType type,
-            String category,
-            String currency,
-            Instant from,
-            Instant to,
-            String search) {
-
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("user").get("id"), userId));
-
-            if (type != null) {
-                predicates.add(cb.equal(root.get("transactionType"), type));
-            }
-            if (category != null) {
-                predicates.add(cb.equal(cb.upper(root.get("category")), category));
-            }
-            if (currency != null) {
-                predicates.add(cb.equal(root.get("currency"), currency));
-            }
-            if (from != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("transactionDate"), from));
-            }
-            if (to != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("transactionDate"), to));
-            }
-            if (search != null) {
-                String escaped = escapeLikePattern(search.toLowerCase(Locale.ROOT));
-                String pattern = "%" + escaped + "%";
-                Predicate descMatch = cb.like(cb.lower(root.get("description")), pattern, '\\');
-                Predicate refMatch = cb.like(cb.lower(root.get("externalReference")), pattern, '\\');
-                predicates.add(cb.or(descMatch, refMatch));
-            }
-
-            return cb.and(predicates.toArray(Predicate[]::new));
-        };
     }
 
     private static TransactionResponse toResponse(Transaction tx) {
@@ -323,12 +284,5 @@ public class TransactionService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String escapeLikePattern(String input) {
-        return input
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
     }
 }
